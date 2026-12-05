@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>StudioZea Admin</title>
+<!--
+  StudioZea licence admin. Login with Supabase Auth (email + password); the database only
+  shows / changes licences for a signed-in account whose confirmed email is on the admin
+  list (row level security, private.is_admin). The key below is the public (publishable)
+  key of the project, made to be in web pages; it gives no access on its own.
+-->
+<style>
+:root {
+  --bg: #f4efe4; --panel: #fffcf4; --card: #fbf6ea; --line: #e3dccb; --line-hover: #c9bfa8;
+  --text: #2b2418; --muted: #7a705e; --accent: #ff6a1a; --accent-ink: #fff; --accent-text: #c2410c;
+  --field: #fff; --hover: #f1eadb; --ok: #2e7d32; --ok-soft: #e6f0e1; --warn: #9a5b00; --warn-soft: #fbeccd;
+  --error: #c62828; --error-soft: #f9e1dc; --shadow: rgba(60, 45, 20, .12);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121a15; --panel: #18251d; --card: #1f2e25; --line: #2d4034; --line-hover: #4a6553;
+    --text: #edf5e6; --muted: #98a99c; --accent: #b7ff72; --accent-ink: #18251d; --accent-text: #b7ff72;
+    --field: #101813; --hover: #24362b; --ok: #b7ff72; --ok-soft: #1f3324; --warn: #f0b04a; --warn-soft: #3a3120;
+    --error: #ff7a7a; --error-soft: #3a2224; --shadow: rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.mono { font-family: ui-monospace, Consolas, monospace; letter-spacing: .02em; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.err { color: var(--error); }
+.hidden { display: none !important; }
+header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header .logo { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; }
+header b { font-size: 15px; }
+.grow { flex: 1; }
+main { max-width: 1060px; margin: 0 auto; padding: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+.card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--line-hover); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.danger { color: var(--error); }
+.btn.sm { padding: 4px 9px; font-size: 12.5px; }
+.link { background: none; border: 0; padding: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+input, select, textarea { background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; width: 100%; min-width: 0; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+label.f > span { font-weight: 600; }
+.inl { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
+.inl input { width: auto; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.msg { padding: 9px 12px; border-radius: 7px; margin: 10px 0 0; font-size: 13px; }
+.msg.ok { background: var(--ok-soft); color: var(--ok); }
+.msg.bad { background: var(--error-soft); color: var(--error); }
+.msg.info { background: var(--warn-soft); color: var(--warn); }
+/* login */
+.auth { max-width: 380px; margin: 9vh auto 0; }
+.auth .card { padding: 22px; }
+.auth h1 { margin: 0 0 4px; font-size: 20px; }
+.auth form { display: grid; gap: 12px; margin-top: 14px; }
+/* stats */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.stat b { display: block; font-size: 22px; }
+.stat span { color: var(--muted); font-size: 12px; }
+/* new licence */
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 12px; }
+.form .full { grid-column: 1 / -1; }
+.made { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--ok-soft); }
+.made .key { font-size: 18px; font-weight: 700; }
+/* tabs + list */
+.tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+.tab { padding: 6px 12px; border-radius: 7px; border: 1px solid transparent; background: none; cursor: pointer; color: var(--muted); }
+.tab.on { background: var(--panel); border-color: var(--line); color: var(--text); font-weight: 600; }
+.tabs input { width: 220px; }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.lic { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; }
+.lic.open { border-color: var(--line-hover); }
+.top { display: grid; grid-template-columns: 10px minmax(0, 1.5fr) auto minmax(0, 1.1fr) 60px 14px; gap: 12px; align-items: center; padding: 9px 12px; cursor: pointer; }
+.top:hover { background: var(--hover); border-radius: 9px; }
+.top .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .plan { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+.dot.off { background: var(--error); }
+.chev { color: var(--muted); transition: transform .15s; }
+.lic.open .chev { transform: rotate(180deg); }
+.more { border-top: 1px solid var(--line); padding: 10px 12px 12px 34px; display: grid; gap: 10px; }
+.pcs { display: grid; gap: 4px; }
+.pc { display: flex; gap: 10px; align-items: center; padding: 5px 8px; border-radius: 7px; background: var(--card); }
+.pc > :first-child { flex: 1; min-width: 0; }
+.edit { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.empty { padding: 20px; text-align: center; color: var(--muted); }
+@media (max-width: 720px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
+  .top { grid-template-columns: 10px minmax(0, 1fr) 54px 14px; }
+  .top .mono, .top .plan { display: none; }
+  .more { padding-left: 12px; }
+  .tabs input { width: 100%; }
+  th:nth-child(3), td:nth-child(3), th:nth-child(5), td:nth-child(5) { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Z</div><b>StudioZea Admin</b><span class="muted small">Lisensi</span>
+  <span class="grow"></span>
+  <span id="who" class="small muted"></span>
+  <button id="logout" class="btn sm hidden" type="button">Keluar</button>
+</header>
+
+<!-- login / sign up / forgot / new password -->
+<div id="auth" class="auth hidden">
+  <div class="card">
+    <h1 id="authTitle">Masuk admin</h1>
+    <p id="authLead" class="muted small">Kelola kunci lisensi StudioZea.</p>
+    <form id="authForm" autocomplete="on">
+      <label class="f" id="emailRow"><span>Email</span><input id="email" type="email" autocomplete="username" required></label>
+      <label class="f" id="passRow"><span id="passLabel">Password</span><input id="pass" type="password" autocomplete="current-password" minlength="8" required></label>
+      <label class="f hidden" id="pass2Row"><span>Ulangi password</span><input id="pass2" type="password" autocomplete="new-password" minlength="8"></label>
+      <button id="authBtn" class="btn primary" type="submit">Masuk</button>
+    </form>
+    <div id="authMsg"></div>
+    <p class="small" id="authLinks" style="margin:14px 0 0;display:flex;gap:14px;flex-wrap:wrap">
+      <button class="link" type="button" data-mode="login">Masuk</button>
+      <button class="link" type="button" data-mode="signup">Buat akun admin</button>
+      <button class="link" type="button" data-mode="forgot">Lupa password</button>
+    </p>
+  </div>
+</div>
+
+<!-- signed in, not an admin -->
+<div id="notAdmin" class="auth hidden">
+  <div class="card">
+    <h1>Bukan akun admin</h1>
+    <p class="muted">Akun <b id="naEmail"></b> belum terdaftar sebagai admin lisensi StudioZea, atau email-nya belum dikonfirmasi (cek kotak masuk email).</p>
+    <button class="btn" type="button" id="naOut">Keluar</button>
+  </div>
+</div>
+
+<main id="app" class="hidden">
+  <div class="stats">
+    <div class="stat"><b id="sTotal">–</b><span>lisensi</span></div>
+    <div class="stat"><b id="sActive">–</b><span>aktif</span></div>
+    <div class="stat"><b id="sPcs">–</b><span>PC berlisensi</span></div>
+    <div class="stat"><b id="sTrials">–</b><span>PC masa coba</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Buat lisensi baru</h2>
+    <form id="newForm" class="form">
+      <label class="f"><span>Nama pembeli</span><input id="nName" maxlength="120" placeholder="mis. Sablon Jaya" required></label>
+      <label class="f"><span>Kontak (WA / email)</span><input id="nContact" maxlength="200"></label>
+      <label class="f"><span>Jenis</span>
+        <select id="nPlan"><option value="lifetime">Seumur hidup</option><option value="annual">Tahunan</option></select>
+      </label>
+      <label class="f hidden" id="nUntilRow"><span>Berlaku sampai</span><input id="nUntil" type="date"></label>
+      <label class="f"><span>Jumlah PC</span>
+        <span class="row"><input id="nPcs" type="number" min="1" max="1000" step="1" value="1" style="width:90px"><label class="inl"><input id="nUnl" type="checkbox"> tak terbatas</label></span>
+      </label>
+      <label class="f full"><span>Catatan (hanya untuk Anda)</span><input id="nNote" maxlength="500" placeholder="mis. bayar via transfer 5 Des, Rp ..."></label>
+      <div class="full row"><button class="btn primary" type="submit" id="nBtn">+ Buat lisensi</button></div>
+    </form>
+    <div id="made"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" type="button" data-tab="lic">Lisensi</button>
+    <button class="tab" type="button" data-tab="trial">Masa coba</button>
+    <span class="grow"></span>
+    <select id="filter" style="width:auto"><option value="">Semua</option><option value="on">Aktif</option><option value="off">Nonaktif / berakhir</option></select>
+    <input id="q" placeholder="Cari nama, kontak, kunci, PC…">
+    <button class="btn sm" type="button" id="reload" title="Muat ulang">↻</button>
+  </div>
+  <div id="listMsg"></div>
+  <div id="licList" class="list"></div>
+  <div id="trialList" class="card hidden" style="padding:6px 8px"></div>
+</main>
+
+<script>
+(() => {
+  const URL_ = 'https://oepnwjjjzmvfxfyirrpc.supabase.co'
+  const KEY = 'sb_publishable_TNTJ5rA0adWggNQRx9UCOA_pG1_K4dl'
+  const DL = 'https://github.com/yopish04/studiozea-update/releases/latest'
+  const HERE = location.origin + location.pathname
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+  const fmtTime = (v) => (v ? new Date(v).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '')
+  const isoDay = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+  const show = (el, on) => el.classList.toggle('hidden', !on)
+  const msg = (el, text, kind = 'bad') => { el.innerHTML = text ? `<p class="msg ${kind}">${esc(text)}</p>` : '' }
+
+  // ---------------------------------------------------------------- session
+  let ses = null
+  try { ses = JSON.parse(localStorage.getItem('sz-admin-session') || 'null') } catch { ses = null }
+  const keep = (s) => {
+    ses = s && { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + Number(s.expires_in || 3600), email: s.user?.email || s.email }
+    try { ses ? localStorage.setItem('sz-admin-session', JSON.stringify(ses)) : localStorage.removeItem('sz-admin-session') } catch {}
+  }
+  const authErr = (d) => {
+    const m = d?.error_description || d?.msg || d?.message || d?.error || ''
+    if (/invalid login credentials|invalid_grant/i.test(m)) return 'Email atau password salah.'
+    if (/email not confirmed/i.test(m)) return 'Email belum dikonfirmasi. Buka email dari Supabase dan klik tautan konfirmasinya.'
+    if (/already registered|already exists/i.test(m)) return 'Email ini sudah punya akun. Pilih Masuk, atau Lupa password.'
+    if (/password should be|weak/i.test(m)) return 'Password terlalu lemah: minimal 8 karakter, campur huruf dan angka.'
+    if (/rate limit|too many|security purposes/i.test(m)) return 'Terlalu sering mencoba. Tunggu beberapa menit lalu coba lagi.'
+    return m || 'Gagal menghubungi server.'
+  }
+  async function auth(path, body, method = 'POST', token) {
+    const r = await fetch(URL_ + '/auth/v1/' + path, {
+      method,
+      headers: { apikey: KEY, 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    const d = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(authErr(d))
+    return d
+  }
+  async function token() {
+    if (!ses) throw new Error('login')
+    if (ses.expires_at - 60 < Date.now() / 1000) {
+      try { keep(await auth('token?grant_type=refresh_token', { refresh_token: ses.refresh_token })) } catch { keep(null); start(); throw new Error('Sesi berakhir, silakan masuk lagi.') }
+    }
+    return ses.access_token
+  }
+  async function db(path, { method = 'GET', body, prefer } = {}) {
+    const r = await fetch(URL_ + '/rest/v1/' + path, {
+      method,
+      headers: { apikey: KEY, authorization: 'Bearer ' + (await token()), 'content-type': 'application/json', ...(prefer ? { prefer } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (r.status === 401) { keep(null); start(); throw new Error('Sesi berakhir, silakan masuk lagi.') }
+    const t = await r.text()
+    const d = t ? JSON.parse(t) : null
+    if (!r.ok) throw new Error(d?.message || 'Gagal: ' + r.status)
+    return d
+  }
+
+  // ---------------------------------------------------------------- login screen
+  let mode = 'login'
+  const MODES = {
+    login: ['Masuk admin', 'Kelola kunci lisensi StudioZea.', 'Masuk'],
+    signup: ['Buat akun admin', 'Sekali saja: pakai email admin yang terdaftar. Sesudahnya buka email dari Supabase dan klik tautan konfirmasi.', 'Buat akun'],
+    forgot: ['Lupa password', 'Kami kirim tautan untuk membuat password baru ke email Anda.', 'Kirim tautan'],
+    newpass: ['Password baru', 'Buat password baru untuk akun admin.', 'Simpan password'],
+  }
+  function setMode(m) {
+    mode = m
+    const [t, l, b] = MODES[m]
+    $('authTitle').textContent = t
+    $('authLead').textContent = l
+    $('authBtn').textContent = b
+    show($('emailRow'), m !== 'newpass')
+    show($('passRow'), m !== 'forgot')
+    show($('pass2Row'), m === 'signup' || m === 'newpass')
+    show($('authLinks'), m !== 'newpass')
+    $('email').required = m !== 'newpass'
+    $('pass').required = m !== 'forgot'
+    $('pass2').required = m === 'signup' || m === 'newpass'
+    $('pass').autocomplete = m === 'login' ? 'current-password' : 'new-password'
+    $('passLabel').textContent = m === 'login' ? 'Password' : 'Password (min. 8 karakter)'
+    document.querySelectorAll('#authLinks [data-mode]').forEach((b) => show(b, b.dataset.mode !== m))
+    msg($('authMsg'), '')
+  }
+  document.querySelectorAll('#authLinks [data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)))
+  $('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const email = $('email').value.trim().toLowerCase()
+    const pass = $('pass').value
+    if ((mode === 'signup' || mode === 'newpass') && pass !== $('pass2').value) return msg($('authMsg'), 'Kedua password tidak sama.')
+    $('authBtn').disabled = true
+    try {
+      if (mode === 'login') {
+        keep(await auth('token?grant_type=password', { email, password: pass }))
+        $('pass').value = ''
+        start()
+      } else if (mode === 'signup') {
+        const d = await auth('signup?redirect_to=' + encodeURIComponent(HERE), { email, password: pass })
+        if (d.access_token) { keep(d); start() } else {
+          setMode('login')
+          $('email').value = email
+          msg($('authMsg'), 'Akun dibuat. Buka email dari Supabase dan klik tautan konfirmasi, lalu masuk di sini.', 'ok')
+        }
+      } else if (mode === 'forgot') {
+        await auth('recover?redirect_to=' + encodeURIComponent(HERE), { email })
+        msg($('authMsg'), 'Kalau email ini terdaftar, tautan untuk password baru sudah dikirim. Cek kotak masuk (dan folder spam).', 'ok')
+      } else if (mode === 'newpass') {
+        await auth('user', { password: pass }, 'PUT', await token())
+        $('pass').value = $('pass2').value = ''
+        start()
+        flash('Password baru disimpan.', 'ok')
+      }
+    } catch (err) {
+      msg($('authMsg'), err.message)
+    } finally {
+      $('authBtn').disabled = false
+    }
+  })
+  const signOut = async () => {
+    const t = ses?.access_token
+    keep(null)
+    if (t) auth('logout', null, 'POST', t).catch(() => {})
+    start()
+  }
+  $('logout').addEventListener('click', signOut)
+  $('naOut').addEventListener('click', signOut)
+
+  // back from an email link: #access_token=...&type=recovery|signup, or #error=...
+  const hash = new URLSearchParams(location.hash.slice(1))
+  let after = ''
+  if (hash.get('access_token')) {
+    keep({ access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token'), expires_in: hash.get('expires_in'), email: '' })
+    after = hash.get('type') === 'recovery' ? 'recovery' : 'confirmed'
+    history.replaceState(null, '', HERE)
+  } else if (hash.get('error')) {
+    after = 'error:' + (hash.get('error_description') || hash.get('error')).replace(/\+/g, ' ')
+    history.replaceState(null, '', HERE)
+  }
+
+  // ---------------------------------------------------------------- start
+  async function start() {
+    show($('app'), false); show($('auth'), false); show($('notAdmin'), false); show($('logout'), false)
+    $('who').textContent = ''
+    if (!ses) {
+      show($('auth'), true)
+      if (mode === 'newpass') setMode('login')
+      if (after.startsWith('error:')) { msg($('authMsg'), 'Tautan email tidak berlaku lagi (' + after.slice(6) + '). Minta tautan baru.'); after = '' }
+      return
+    }
+    if (after === 'recovery') { after = ''; show($('auth'), true); setMode('newpass'); return }
+    msg($('authMsg'), '')
+    let admin = false
+    try {
+      if (!ses.email) {
+        const u = await auth('user', null, 'GET', await token())
+        ses.email = u.email
+        keep({ ...ses })
+      }
+      admin = await db('rpc/am_i_admin', { method: 'POST', body: {} })
+    } catch (err) {
+      if (!ses) return
+      show($('auth'), true)
+      msg($('authMsg'), err.message)
+      return
+    }
+    $('who').textContent = ses.email
+    show($('logout'), true)
+    if (!admin) { $('naEmail').textContent = ses.email; show($('notAdmin'), true); return }
+    show($('app'), true)
+    if (after === 'confirmed') { after = ''; flash('Email terkonfirmasi. Selamat datang!', 'ok') }
+    load()
+  }
+
+  // ---------------------------------------------------------------- data
+  let lics = []
+  let trials = []
+  let openId = null
+  let tab = 'lic'
+  const flash = (text, kind = 'bad') => { msg($('listMsg'), text, kind); if (text) setTimeout(() => msg($('listMsg'), ''), kind === 'ok' ? 4000 : 9000) }
+  async function load() {
+    try {
+      const [l, t] = await Promise.all([
+        db('licenses?select=*,activations(*)&order=created_at.desc'),
+        db('trials?select=*&order=started_at.desc'),
+      ])
+      lics = l
+      trials = t
+      render()
+    } catch (err) { flash(err.message) }
+  }
+  const ended = (l) => l.expires_at && new Date(l.expires_at) < new Date()
+  const isOn = (l) => !l.revoked && !ended(l)
+  const planText = (l) => l.plan === 'owner' ? 'Pemilik' : l.plan === 'annual' ? 'Tahunan, s.d. ' + fmtDate(l.expires_at) : 'Seumur hidup'
+  const pcText = (l) => (l.max_devices == null ? 'tak terbatas' : l.max_devices + ' PC')
+  const buyerText = (l) => [
+    `Terima kasih sudah membeli StudioZea.`,
+    ``,
+    `Kunci lisensi: ${l.key}`,
+    `Jenis: ${planText(l)} · ${pcText(l)}`,
+    ``,
+    `Cara aktivasi: buka StudioZea, klik tombol kunci di kanan atas, masukkan kunci di atas, lalu klik Aktifkan.`,
+    `Download / update: ${DL}`,
+  ].join('\n')
+  async function copy(text, btn) {
+    try { await navigator.clipboard.writeText(text) } catch { window.prompt('Salin teks ini:', text); return }
+    const o = btn.textContent
+    btn.textContent = 'Tersalin ✓'
+    setTimeout(() => (btn.textContent = o), 1500)
+  }
+
+  function render() {
+    $('sTotal').textContent = lics.filter((l) => l.plan !== 'owner').length
+    $('sActive').textContent = lics.filter((l) => l.plan !== 'owner' && isOn(l)).length
+    $('sPcs').textContent = lics.reduce((n, l) => n + (l.activations || []).length, 0)
+    $('sTrials').textContent = trials.length
+    show($('licList'), tab === 'lic'); show($('trialList'), tab === 'trial'); show($('filter'), tab === 'lic')
+    const q = $('q').value.trim().toLowerCase()
+    if (tab === 'trial') return renderTrials(q)
+    const f = $('filter').value
+    const shown = lics.filter((l) => (!f || (f === 'on') === isOn(l)) && (!q || [l.name, l.contact, l.key, l.note, ...(l.activations || []).map((a) => a.device_name)].join(' ').toLowerCase().includes(q)))
+    $('licList').innerHTML = shown.length ? shown.map(licHtml).join('') : `<div class="empty">${lics.length ? 'Tidak ada yang cocok.' : 'Belum ada lisensi. Buat yang pertama di atas.'}</div>`
+  }
+  function licHtml(l) {
+    const acts = l.activations || []
+    const open = openId === l.id
+    const owner = l.plan === 'owner'
+    const state = l.revoked ? 'Nonaktif' : ended(l) ? 'Berakhir' : 'Aktif'
+    return `<div class="lic${open ? ' open' : ''}" data-id="${esc(l.id)}">
+      <div class="top" data-act="toggle">
+        <span class="dot${isOn(l) ? '' : ' off'}" title="${state}"></span>
+        <span class="name"><b>${esc(l.name)}</b>${l.contact ? ` <span class="muted">· ${esc(l.contact)}</span>` : ''}</span>
+        <span class="mono small">${esc(l.key)}</span>
+        <span class="plan">${esc(planText(l))}</span>
+        <span class="small">${acts.length}/${l.max_devices == null ? '∞' : l.max_devices} PC</span>
+        <span class="chev">▾</span>
+      </div>
+      ${open ? `<div class="more">
+        <div class="row small">
+          <span><b>${state}</b> · dibuat ${fmtDate(l.created_at)}</span>
+          <span class="grow"></span>
+          <button class="btn sm" type="button" data-act="copykey">Salin kunci</button>
+          ${owner ? '' : '<button class="btn sm" type="button" data-act="copymsg">Salin pesan untuk pembeli</button>'}
+        </div>
+        <div class="pcs">
+          ${acts.length ? acts.map((a) => `<div class="pc"><span><b>${esc(a.device_name || 'PC tanpa nama')}</b> <span class="mono small muted">${esc(a.device_id.slice(0, 8).toUpperCase())}</span><br><span class="small muted">pertama ${fmtDate(a.first_seen)} · terakhir ${fmtTime(a.last_seen)}${a.app_version ? ' · v' + esc(a.app_version) : ''}</span></span><button class="btn sm" type="button" data-act="free" data-aid="${esc(a.id)}" title="Kosongkan tempat PC ini, mis. pembeli ganti PC">Lepas</button></div>`).join('') : '<span class="small muted">Belum dipakai di PC mana pun.</span>'}
+        </div>
+        <div class="edit">
+          <label class="f"><span>Nama</span><input data-f="name" value="${esc(l.name)}" maxlength="120"></label>
+          <label class="f"><span>Kontak</span><input data-f="contact" value="${esc(l.contact || '')}" maxlength="200"></label>
+          ${owner ? '' : `<label class="f"><span>Jenis</span><select data-f="plan"><option value="lifetime"${l.plan === 'lifetime' ? ' selected' : ''}>Seumur hidup</option><option value="annual"${l.plan === 'annual' ? ' selected' : ''}>Tahunan</option></select></label>
+          <label class="f"><span>Berlaku sampai (tahunan)</span><input data-f="until" type="date" value="${l.expires_at ? isoDay(new Date(l.expires_at)) : ''}"></label>
+          <label class="f"><span>Jumlah PC</span><span class="row"><input data-f="pcs" type="number" min="1" max="1000" value="${l.max_devices ?? ''}" ${l.max_devices == null ? 'disabled' : ''} style="width:80px"><label class="inl"><input data-f="unl" type="checkbox" ${l.max_devices == null ? 'checked' : ''}> tak terbatas</label></span></label>`}
+          <label class="f" style="grid-column:1/-1"><span>Catatan</span><input data-f="note" value="${esc(l.note || '')}" maxlength="500"></label>
+        </div>
+        <div class="row">
+          <button class="btn primary sm" type="button" data-act="save">Simpan perubahan</button>
+          ${owner ? '' : `${l.plan === 'annual' ? '<button class="btn sm" type="button" data-act="extend">Perpanjang 1 tahun</button>' : ''}
+          ${l.revoked ? '<button class="btn sm" type="button" data-act="on">Aktifkan lagi</button>' : '<button class="btn sm" type="button" data-act="off" title="Berhenti di semua PC-nya pada cek online berikutnya (paling lambat 30 hari)">Nonaktifkan</button>'}
+          <span class="grow"></span>
+          <button class="btn sm danger" type="button" data-act="delete">Hapus</button>`}
+        </div>
+      </div>` : ''}
+    </div>`
+  }
+  function renderTrials(q) {
+    const day = 86400000
+    const rows = trials.filter((t) => !q || [t.device_name, t.device_id, t.app_version].join(' ').toLowerCase().includes(q))
+    $('trialList').innerHTML = rows.length ? `<table><thead><tr><th>PC</th><th>Mulai</th><th>Berakhir</th><th>Terakhir dibuka</th><th>Versi</th></tr></thead><tbody>${rows.map((t) => {
+      const end = new Date(new Date(t.started_at).getTime() + 14 * day)
+      const left = Math.ceil((end - Date.now()) / day)
+      return `<tr><td><b>${esc(t.device_name || 'PC tanpa nama')}</b> <span class="mono small muted">${esc(t.device_id.slice(0, 8).toUpperCase())}</span></td><td>${fmtDate(t.started_at)}</td><td>${fmtDate(end)} <span class="small ${left > 0 ? 'muted' : 'err'}">${left > 0 ? '(sisa ' + left + ' hari)' : '(habis)'}</span></td><td>${fmtTime(t.last_seen)}</td><td>${esc(t.app_version || '')}</td></tr>`
+    }).join('')}</tbody></table>` : '<div class="empty">Belum ada PC masa coba.</div>'
+  }
+
+  // list actions
+  $('licList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]')
+    const box = e.target.closest('.lic')
+    if (!b || !box) return
+    const l = lics.find((x) => x.id === box.dataset.id)
+    const act = b.dataset.act
+    if (act === 'toggle') { openId = openId === l.id ? null : l.id; return render() }
+    if (act === 'copykey') return copy(l.key, b)
+    if (act === 'copymsg') return copy(buyerText(l), b)
+    const patch = async (body, done) => {
+      b.disabled = true
+      try { await db('licenses?id=eq.' + l.id, { method: 'PATCH', body, prefer: 'return=minimal' }); flash(done, 'ok'); await load() } catch (err) { flash(err.message); b.disabled = false }
+    }
+    if (act === 'on') return patch({ revoked: false }, `${l.name}: aktif lagi.`)
+    if (act === 'off') return confirm(`Nonaktifkan lisensi ${l.name}? Lisensi berhenti di semua PC-nya pada cek online berikutnya.`) && patch({ revoked: true }, `${l.name}: dinonaktifkan.`)
+    if (act === 'extend') {
+      const base = Math.max(Date.now(), l.expires_at ? new Date(l.expires_at).getTime() : 0)
+      const d = new Date(base); d.setFullYear(d.getFullYear() + 1)
+      return patch({ expires_at: d.toISOString() }, `${l.name}: diperpanjang sampai ${fmtDate(d)}.`)
+    }
+    if (act === 'free') {
+      if (!confirm('Lepas PC ini dari lisensi? Tempatnya bisa dipakai PC lain.')) return
+      b.disabled = true
+      try { await db('activations?id=eq.' + b.dataset.aid, { method: 'DELETE' }); flash('PC dilepas.', 'ok'); await load() } catch (err) { flash(err.message); b.disabled = false }
+      return
+    }
+    if (act === 'delete') {
+      if (!confirm(`Hapus lisensi ${l.name} (${l.key}) untuk selamanya? Kalau hanya ingin menghentikan, pilih Nonaktifkan.`)) return
+      b.disabled = true
+      try { await db('licenses?id=eq.' + l.id, { method: 'DELETE' }); openId = null; flash(`${l.name}: dihapus.`, 'ok'); await load() } catch (err) { flash(err.message); b.disabled = false }
+      return
+    }
+    if (act === 'save') {
+      const v = (k) => box.querySelector(`[data-f="${k}"]`)
+      const body = { name: v('name').value.trim(), contact: v('contact').value.trim() || null, note: v('note').value.trim() || null }
+      if (!body.name) return flash('Nama tidak boleh kosong.')
+      if (l.plan !== 'owner') {
+        body.plan = v('plan').value
+        if (body.plan === 'annual') {
+          if (!v('until').value) return flash('Isi tanggal "Berlaku sampai" untuk lisensi tahunan.')
+          body.expires_at = new Date(v('until').value + 'T23:59:59').toISOString()
+        } else body.expires_at = null
+        const n = Math.round(Number(v('pcs').value))
+        if (!v('unl').checked && !(n >= 1 && n <= 1000)) return flash('Jumlah PC 1 sampai 1000.')
+        body.max_devices = v('unl').checked ? null : n
+      }
+      return patch(body, `${body.name}: disimpan.`)
+    }
+  })
+  $('licList').addEventListener('change', (e) => {
+    if (e.target.dataset.f === 'unl') e.target.closest('.f').querySelector('[data-f="pcs"]').disabled = e.target.checked
+  })
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+    tab = t.dataset.tab
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t))
+    render()
+  }))
+  $('q').addEventListener('input', render)
+  $('filter').addEventListener('change', render)
+  $('reload').addEventListener('click', load)
+
+  // new licence
+  const yearOn = () => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return isoDay(d) }
+  $('nUntil').value = yearOn()
+  $('nUntil').min = isoDay(new Date())
+  $('nPlan').addEventListener('change', () => show($('nUntilRow'), $('nPlan').value === 'annual'))
+  $('nUnl').addEventListener('change', () => ($('nPcs').disabled = $('nUnl').checked))
+  $('newForm').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const n = Math.round(Number($('nPcs').value))
+    if (!$('nUnl').checked && !(n >= 1 && n <= 1000)) return msg($('made'), 'Jumlah PC 1 sampai 1000.')
+    const annual = $('nPlan').value === 'annual'
+    if (annual && !$('nUntil').value) return msg($('made'), 'Isi tanggal "Berlaku sampai".')
+    $('nBtn').disabled = true
+    try {
+      const [l] = await db('licenses?select=*', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: {
+          name: $('nName').value.trim(), contact: $('nContact').value.trim() || null, note: $('nNote').value.trim() || null,
+          plan: $('nPlan').value, max_devices: $('nUnl').checked ? null : n,
+          expires_at: annual ? new Date($('nUntil').value + 'T23:59:59').toISOString() : null,
+        },
+      })
+      l.activations = []
+      $('made').innerHTML = `<div class="made"><div class="small muted">Lisensi untuk <b>${esc(l.name)}</b> · ${esc(planText(l))} · ${esc(pcText(l))}</div>
+        <div class="row" style="margin:6px 0"><span class="mono key">${esc(l.key)}</span><button class="btn sm" type="button" id="mKey">Salin kunci</button><button class="btn sm primary" type="button" id="mMsg">Salin pesan untuk pembeli</button></div>
+        <div class="small muted">Kirim kunci ini ke pembeli (WA / email). Mereka memasukkannya lewat tombol kunci di StudioZea.</div></div>`
+      $('mKey').onclick = (ev) => copy(l.key, ev.target)
+      $('mMsg').onclick = (ev) => copy(buyerText(l), ev.target)
+      $('nName').value = $('nContact').value = $('nNote').value = ''
+      await load()
+    } catch (err) {
+      msg($('made'), err.message)
+    } finally {
+      $('nBtn').disabled = false
+    }
+  })
+
+  setMode('login')
+  start()
+})()
+</script>
+</body>
+</html>
